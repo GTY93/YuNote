@@ -83,7 +83,7 @@ func generateSlug() (string, error) {
 
 // validSlug accepts the alphabet used for generated slugs.
 func validSlug(s string) bool {
-	if len(s) < 4 || len(s) > 32 {
+	if s == "api" || len(s) < 2 || len(s) > 32 {
 		return false
 	}
 	for i := 0; i < len(s); i++ {

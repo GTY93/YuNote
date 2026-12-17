@@ -2,10 +2,14 @@
 
 > 一个链接，一张纯文本便签。电脑粘贴文字，手机打开链接继续编辑，或设为他人只读。打开即写，离开前明确知道是否保存成功。
 
-版本：**1.0.0-alpha.1**（见 `VERSION`）  
-建议仓库：`GTY93/YuNote`　镜像：`ghcr.io/gty93/yunote:1.0.0-alpha.1`　正式域名：`https://note.wiu.us`
+版本：**1.0.0-alpha.2**（见 `VERSION`）  
+建议仓库：`GTY93/YuNote`　镜像：`ghcr.io/gty93/yunote:1.0.0-alpha.2`　正式域名：`https://n.wiu.us`
 
 ![YuNote 桌面端浅色](docs/screenshots/desktop-1440-light.png)
+
+## 自定义地址
+
+访问 https://n.wiu.us/kk 即可编辑。支持 2–32 位小写英文字母或数字，保留 api。首次成功保存者获得管理权，打开空页不会预留地址。短地址容易被猜到，私密内容请在输入前开启查看和编辑加锁。已删除或过期的地址不复用。首页继续生成随机地址。
 
 ## 特性
 
@@ -93,7 +97,7 @@ cd web && npm ci && npm run dev     # http://127.0.0.1:5173
 | `YN_OWNER_TTL_DAYS` | `180` | 创建者管理凭据有效期 |
 | `YN_TICKET_TTL_MINUTES` | `30` | 新建创建凭据有效期（刷新页面仍可用，sessionStorage 保存） |
 | `YN_NOTE_TTL_DAYS` | `0` | 便签有效期，`0` 表示长期保存；仅影响新建便签，不删除已有便签 |
-| `YN_PUBLIC_ORIGIN` | 空 | 对外访问地址（如 `https://note.wiu.us`），用于同源校验与 Secure Cookie 判断 |
+| `YN_PUBLIC_ORIGIN` | 空 | 对外访问地址（如 `https://n.wiu.us`），用于同源校验与 Secure Cookie 判断 |
 | `YN_COOKIE_SECURE` | `auto` | `auto` 按请求是否 HTTPS 决定；也可强制 `true` / `false` |
 | `YN_TRUSTED_PROXIES` | 空 | 逗号分隔 CIDR。仅这些地址发来的 `X-Forwarded-For/Proto` 被采信（Docker 部署示例：`127.0.0.1/32,172.16.0.0/12`） |
 | `YN_RATE_CREATE_PER_MIN` | `30` | 每 IP 每分钟新建次数（`GET /` 与 `POST /api/notes` 共用预算） |
@@ -193,4 +197,4 @@ Docker 镜像部署与本地构建两种路径、宝塔 Nginx 反代、HTTPS、�
 - [DEPLOY.md](DEPLOY.md)：部署、反代、Cloudflare、权限要求、备份校验、恢复与中断处理
 - [TEST-REPORT.md](TEST-REPORT.md)：验收测试记录
 - [CHANGELOG.md](CHANGELOG.md)：版本变更
-- [brand/REQUIREMENTS.md](brand/REQUIREMENTS.md)：1.0.0-alpha.1 原始需求
+- [brand/REQUIREMENTS.md](brand/REQUIREMENTS.md)：1.0.0-alpha.2 原始需求

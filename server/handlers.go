@@ -103,7 +103,27 @@ func (s *Server) issueTicket(w http.ResponseWriter, r *http.Request) (string, st
 		s.setCookie(w, r, cookieCID, cid, 365*24*3600, true)
 	}
 	slug := ""
-	for i := 0; i < 6; i++ {
+	if r.Method == http.MethodPost && r.URL.Path == "/api/new" && r.URL.Query().Has("slug") {
+		if e := s.checkCSRF(r); e != nil {
+			writeError(w, e)
+			return "", "", false
+		}
+		slug = r.URL.Query().Get("slug")
+		if !validSlug(slug) {
+			writeError(w, errf(http.StatusBadRequest, "bad_slug", "地址请用 2 至 32 位小写字母或数字，api 为保留字"))
+			return "", "", false
+		}
+		exists, err := s.store.slugExists(r.Context(), slug)
+		if err != nil {
+			writeError(w, errf(http.StatusInternalServerError, "internal", "服务暂时不可用"))
+			return "", "", false
+		}
+		if exists {
+			writeError(w, errf(http.StatusConflict, "slug_taken", "该地址已使用或已停用"))
+			return "", "", false
+		}
+	}
+	for i := 0; slug == "" && i < 6; i++ {
 		cand, err := generateSlug()
 		if err != nil {
 			writeError(w, errf(http.StatusInternalServerError, "internal", "服务暂时不可用"))

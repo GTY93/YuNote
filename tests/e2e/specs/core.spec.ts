@@ -402,3 +402,13 @@ test.describe('YuNote 核心流程', () => {
     expect((await res.json()).body).toBe('未保存的内容')
   })
 })
+
+test('自定义短地址首次保存和刷新', async ({ page }) => {
+  await page.goto(BASE + '/kk')
+  await expect(page.getByTestId('editor')).toBeVisible()
+  expect((await page.request.get(BASE + '/api/notes/kk')).status()).toBe(404)
+  await page.getByTestId('editor').fill('自定义便签')
+  await waitSaved(page)
+  await page.reload()
+  await expect(page.getByTestId('editor')).toHaveValue('自定义便签')
+})

@@ -1,8 +1,8 @@
 # YuNote 部署指南（Debian + 宝塔 Nginx + Docker）
 
-目标环境：Debian 12、Docker Engine 24+（含 `docker compose` v2）、宝塔面板 Nginx，正式域名 `https://note.wiu.us`，建议部署目录 `/opt/yunote`。
+目标环境：Debian 12、Docker Engine 24+（含 `docker compose` v2）、宝塔面板 Nginx，正式域名 `https://n.wiu.us`，建议部署目录 `/opt/yunote`。
 
-> 本文所有命令均假设在 `/opt/yunote` 下执行。部署脚本只操作本目录的 `./data` 与 `./backups`，**不会**删除旧站文件、覆盖已有数据库或触碰其它站点。首次安装使用空数据库；旧站（note.wiu.us 旧服务）的便签、密码与链接不导入，旧链接在本站返回「便签不存在」，不会自动创建同名空便签。
+> 本文所有命令均假设在 `/opt/yunote` 下执行。部署脚本只操作本目录的 `./data` 与 `./backups`，**不会**删除旧站文件、覆盖已有数据库或触碰其它站点。首次安装使用空数据库；旧站（n.wiu.us 旧服务）的便签、密码与链接不导入，旧链接在本站返回「便签不存在」，不会自动创建同名空便签。
 
 ## 1. 目录与文件
 
@@ -26,9 +26,9 @@ vi .env
 
 | 变量 | 建议值 | 说明 |
 | --- | --- | --- |
-| `YN_PUBLIC_ORIGIN` | `https://note.wiu.us` | 同源校验与 Secure Cookie 判断；不要带结尾斜杠 |
+| `YN_PUBLIC_ORIGIN` | `https://n.wiu.us` | 同源校验与 Secure Cookie 判断；不要带结尾斜杠 |
 | `YN_PORT` | `8098` | 宿主机仅监听 `127.0.0.1:8098`，由 Nginx 反代 |
-| `YN_IMAGE` | `ghcr.io/gty93/yunote:1.0.0-alpha.1` | 镜像部署时使用；本地构建可保持默认 |
+| `YN_IMAGE` | `ghcr.io/gty93/yunote:1.0.0-alpha.2` | 镜像部署时使用；本地构建可保持默认 |
 | `YN_ALLOW_CREATE` | `true` | 设为 `false` 可关闭匿名新建，已分享链接仍按原权限工作 |
 | `YN_TRUSTED_PROXIES` | `127.0.0.1/32,172.16.0.0/12` | 只信任这些地址的 `X-Forwarded-*`。Docker 端口映射下容器看到的来源是网桥网关（172.x），故包含 `172.16.0.0/12`；如改为 host 网络或其它网段请按实际调整 |
 
@@ -57,8 +57,8 @@ cd /opt/yunote
 或手动：
 
 ```bash
-docker build -t yunote:1.0.0-alpha.1 --build-arg VERSION=1.0.0-alpha.1 .
-# 在 .env 中设置 YN_IMAGE=yunote:1.0.0-alpha.1，然后：
+docker build -t yunote:1.0.0-alpha.2 --build-arg VERSION=1.0.0-alpha.2 .
+# 在 .env 中设置 YN_IMAGE=yunote:1.0.0-alpha.2，然后：
 docker compose up -d --no-build
 ```
 
@@ -68,7 +68,7 @@ docker compose up -d --no-build
 
 ```bash
 docker compose ps                                   # STATUS 应为 Up (healthy)
-curl -fsS http://127.0.0.1:8098/api/health          # {"status":"ok","version":"1.0.0-alpha.1"}
+curl -fsS http://127.0.0.1:8098/api/health          # {"status":"ok","version":"1.0.0-alpha.2"}
 docker exec yunote id                               # uid=1000(yunote) gid=1000(yunote)
 docker exec yunote ls -la /app/data                 # yunote.db  yunote.db-wal  session.key
 docker compose logs --tail=20 yunote
@@ -76,24 +76,24 @@ docker compose logs --tail=20 yunote
 
 ## 5. 宝塔 Nginx 反向代理
 
-1. 在宝塔「网站」中新建站点 `note.wiu.us`（纯静态即可），申请/部署 SSL 证书（Let's Encrypt 或已有证书）。
+1. 在宝塔「网站」中新建站点 `n.wiu.us`（纯静态即可），申请/部署 SSL 证书（Let's Encrypt 或已有证书）。
 2. 将 `deploy/nginx-yunote.conf` 的 `map`、`log_format` 放到 `http {}` 内（可放在该站点配置文件顶部，或加入 `/www/server/nginx/conf/nginx.conf` 的 `http {}` 后 `include` 站点配置）。
-3. 将 `server {}` 段的证书路径改为宝塔实际路径（`/www/server/panel/vhost/cert/note.wiu.us/fullchain.pem` 与 `privkey.pem`）。
+3. 将 `server {}` 段的证书路径改为宝塔实际路径（`/www/server/panel/vhost/cert/n.wiu.us/fullchain.pem` 与 `privkey.pem`）。
 4. 保存并重载：`nginx -t && nginx -s reload`（或在宝塔面板重载）。
 5. 验证：
 
 ```bash
-curl -I https://note.wiu.us/                       # 302 到 /<12位短码>#new=...
-curl -s https://note.wiu.us/api/health             # {"status":"ok","version":"1.0.0-alpha.1"}
-curl -sI https://note.wiu.us/ | grep -i -E "cache-control|referrer-policy|x-robots-tag"
+curl -I https://n.wiu.us/                       # 302 到 /<12位短码>#new=...
+curl -s https://n.wiu.us/api/health             # {"status":"ok","version":"1.0.0-alpha.2"}
+curl -sI https://n.wiu.us/ | grep -i -E "cache-control|referrer-policy|x-robots-tag"
 ```
 
 要点说明：
 
 - **访问日志脱敏**：配置中的 `map $uri $yunote_log_uri` 会把 `/{slug}` 记为 `/:note`、`/api/notes/...` 记为 `/api/notes/:note`，避免短码落盘；应用自身日志同样脱敏，不记录正文、密码、凭据与查询串。宝塔默认站点日志格式仍会记录完整 URI，请确认该站点 `access_log` 使用了 `yunote_safe` 格式。
-- **Cloudflare 缓存绕过**：页面与 API 已返回 `Cache-Control: no-store`，Nginx 也关闭了 `proxy_cache`。若域名开启 Cloudflare 橙云代理，请额外在 Cloudflare 添加 Cache Rule：`note.wiu.us/*` → **Bypass cache**，防止任何边缘缓存返回他人的便签内容。
+- **Cloudflare 缓存绕过**：页面与 API 已返回 `Cache-Control: no-store`，Nginx 也关闭了 `proxy_cache`。若域名开启 Cloudflare 橙云代理，请额外在 Cloudflare 添加 Cache Rule：`n.wiu.us/*` → **Bypass cache**，防止任何边缘缓存返回他人的便签内容。
 - **可信代理**：应用只采信来自 `YN_TRUSTED_PROXIES` 的 `X-Forwarded-For / X-Forwarded-Proto`，不信任任意来源的转发头。若使用 Cloudflare 代理，按 `deploy/nginx-yunote.conf` 末尾注释配置 `set_real_ip_from` 与 `real_ip_header CF-Connecting-IP`，使 Nginx 的 `$remote_addr` 为真实客户端 IP，限流才准确。若不用 Cloudflare，建议仅保留 DNS 解析（灰云）。
-- **复制链接**：前端用 `location.origin + '/' + slug` 生成链接，经 HTTPS 反代访问时即为 `https://note.wiu.us/<slug>`，不包含密码、会话或创建凭据。
+- **复制链接**：前端用 `location.origin + '/' + slug` 生成链接，经 HTTPS 反代访问时即为 `https://n.wiu.us/<slug>`，不包含密码、会话或创建凭据。
 
 ## 6. 数据卷与密钥
 
@@ -113,7 +113,7 @@ curl -sI https://note.wiu.us/ | grep -i -E "cache-control|referrer-policy|x-robo
 cd /opt/yunote
 ./scripts/backup.sh
 # 备份完成：/opt/yunote/backups/yunote-20261217-090320.tar.gz
-#   版本：1.0.0-alpha.1  格式：v2  便签数：12  创建时间：2026-12-17T01:03:20Z
+#   版本：1.0.0-alpha.2  格式：v2  便签数：12  创建时间：2026-12-17T01:03:20Z
 #   db_sha256：5e99...
 ```
 
@@ -138,7 +138,7 @@ cd /opt/yunote
 
 ```bash
 ./scripts/verify-backup.sh backups/yunote-20261217-090320.tar.gz
-# 校验通过：version=1.0.0-alpha.1 created_at=... schema=1 notes=12 db_sha256=...
+# 校验通过：version=1.0.0-alpha.2 created_at=... schema=1 notes=12 db_sha256=...
 ```
 
 校验项：
@@ -175,7 +175,7 @@ cd /opt/yunote
 
 ```bash
 ./scripts/rollback.sh backups/yunote-20261217-090320.tar.gz                 # 仅回滚数据
-./scripts/rollback.sh backups/yunote-20261217-090320.tar.gz ghcr.io/gty93/yunote:1.0.0-alpha.1  # 同时切回旧镜像
+./scripts/rollback.sh backups/yunote-20261217-090320.tar.gz ghcr.io/gty93/yunote:1.0.0-alpha.2  # 同时切回旧镜像
 ```
 
 `rollback.sh` 复用 `restore.sh` 的全部锁、预检、安全备份与自动回滚逻辑；指定镜像时通过 `YN_IMAGE` 让 compose 在恢复成功后用旧镜像重建容器。
@@ -224,7 +224,7 @@ docker compose up -d
 | 恢复失败并已自动回滚 | 查看 `backups/failed-restore-<时间>.log` 与 `backups/maintenance.log` 确认失败阶段；原数据与安全备份均已保留 |
 | 502 Bad Gateway | 确认 `docker compose ps` 为 healthy、`curl http://127.0.0.1:8098/api/health` 正常、Nginx `proxy_pass` 端口与 `YN_PORT` 一致 |
 | 一直提示「密码不正确」但密码没错 | 确认 `YN_PUBLIC_ORIGIN` 与访问域名一致；HTTP 访问时 `YN_COOKIE_SECURE` 不应为 `true` |
-| 复制链接不是 https | 确认经 Nginx HTTPS 访问，且 `YN_PUBLIC_ORIGIN=https://note.wiu.us` |
+| 复制链接不是 https | 确认经 Nginx HTTPS 访问，且 `YN_PUBLIC_ORIGIN=https://n.wiu.us` |
 | 提示操作过于频繁 | 429 表示触发限流；检查 `YN_TRUSTED_PROXIES` 是否让限流按真实 IP 计算，必要时调高对应 `YN_RATE_*` |
 | 修改后一直「保存失败·重试」 | 查看 `docker compose logs`；确认磁盘未满、容器用户对 `data/` 有写权限、正文未超过 `YN_MAX_BODY_BYTES` |
 | 升级后创建者身份失效 | 是否误删 `data/session.key`；使用恢复码恢复管理身份（恢复码不绕过查看密码） |

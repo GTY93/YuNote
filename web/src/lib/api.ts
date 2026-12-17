@@ -108,6 +108,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export const api = {
   config: () => request<ConfigResponse>('GET', '/api/config'),
+  customTicket: (slug: string) => request<{ slug: string; ticket: string }>('POST', '/api/new?slug=' + encodeURIComponent(slug)),
   newTicket: () => request<{ slug: string; ticket: string }>('POST', '/api/new'),
   getNote: (slug: string) => request<NotePayload>('GET', `/api/notes/${encodeURIComponent(slug)}`),
   createNote: (input: { slug: string; ticket: string; body: string; lockMode: LockMode; password: string }) =>

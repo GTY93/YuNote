@@ -23,7 +23,7 @@ COPY --from=web /src/web/dist ./web/dist
 RUN go build -trimpath -ldflags "-s -w" -o /out/yunote .
 
 FROM ${RUNTIME_IMAGE}
-ARG VERSION=1.0.0-alpha.1
+ARG VERSION=1.0.0-alpha.2
 LABEL org.opencontainers.image.title="YuNote" \
       org.opencontainers.image.description="YuNote · 宇见便签 — 一个链接一张纯文本便签" \
       org.opencontainers.image.version="${VERSION}" \

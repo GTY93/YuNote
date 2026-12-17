@@ -892,3 +892,23 @@ func TestSessionKeyPersists(t *testing.T) {
 		t.Fatalf("secret key not stable")
 	}
 }
+
+func TestCustomAddressKK(t *testing.T) {
+	e := newEnv(t, nil)
+	c := e.client()
+	c.ensureCSRF()
+	status, out := c.json(http.MethodPost, "/api/new?slug=kk", nil)
+	if status != 200 || out["slug"] != "kk" || noteCount(t, e) != 0 {
+		t.Fatalf("custom ticket status %d", status)
+	}
+	status, _ = c.json(http.MethodPost, "/api/notes", map[string]any{
+		"slug": "kk", "ticket": out["ticket"], "body": "hello", "lockMode": "none",
+	})
+	if status != 201 {
+		t.Fatalf("custom save status %d", status)
+	}
+	status, _ = c.json(http.MethodPost, "/api/new?slug=kk", nil)
+	if status != 409 {
+		t.Fatalf("duplicate status %d", status)
+	}
+}

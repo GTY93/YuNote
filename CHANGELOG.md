@@ -1,3 +1,7 @@
+# 1.0.0-alpha.2
+
+支持 /kk 等 2–32 位自定义便签地址，保留随机首页、签名凭据和首次保存冲突保护。默认域名 n.wiu.us。
+
 # 更新日志
 
 本项目遵循语义化版本；版本号在 `VERSION`、`server/config.go`、`web/package.json`、`tests/e2e/package.json`、`Dockerfile` 默认参数与镜像标签中保持一致。

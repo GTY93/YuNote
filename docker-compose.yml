@@ -2,12 +2,12 @@ name: yunote
 
 services:
   yunote:
-    image: ${YN_IMAGE:-ghcr.io/gty93/yunote:1.0.0-alpha.1}
+    image: ${YN_IMAGE:-ghcr.io/gty93/yunote:1.0.0-alpha.2}
     build:
       context: .
       dockerfile: Dockerfile
       args:
-        VERSION: 1.0.0-alpha.1
+        VERSION: 1.0.0-alpha.2
     container_name: yunote
     restart: unless-stopped
     init: true
@@ -17,12 +17,12 @@ services:
     security_opt:
       - no-new-privileges:true
     ports:
-      # 仅绑定本机回环，由宝塔 Nginx 反向代理到 https://note.wiu.us
+      # 仅绑定本机回环，由宝塔 Nginx 反向代理到 https://n.wiu.us
       - "127.0.0.1:${YN_PORT:-8098}:8098"
     environment:
       YN_ADDR: 0.0.0.0:8098
       YN_DATA_DIR: /app/data
-      YN_PUBLIC_ORIGIN: ${YN_PUBLIC_ORIGIN:-https://note.wiu.us}
+      YN_PUBLIC_ORIGIN: ${YN_PUBLIC_ORIGIN:-https://n.wiu.us}
       YN_ALLOW_CREATE: ${YN_ALLOW_CREATE:-true}
       YN_MAX_BODY_BYTES: ${YN_MAX_BODY_BYTES:-1048576}
       YN_SESSION_TTL_HOURS: ${YN_SESSION_TTL_HOURS:-12}

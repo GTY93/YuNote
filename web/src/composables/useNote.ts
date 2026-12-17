@@ -315,6 +315,20 @@ export function useNote() {
       applyPayload(res)
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
+        if (!ticket.value && config.value.allowCreate) {
+          try {
+            const fresh = await api.customTicket(slug.value)
+            if (fresh.slug !== slug.value) throw new Error('address mismatch')
+            ticket.value = fresh.ticket
+          } catch (e) {
+            if (e instanceof ApiError && e.code === 'slug_taken') {
+              notFound.value = true
+            } else {
+              fatal.value = e instanceof ApiError ? e.message : '无法创建自定义地址，请刷新重试'
+            }
+            return
+          }
+        }
         if (ticket.value) {
           // Fresh note that has not been written yet.
           exists.value = false
@@ -567,7 +581,7 @@ export function useNote() {
       }
       return
     }
-    const match = path.match(/^\/([a-z0-9]{4,32})\/?$/)
+    const match = path.match(/^\/([a-z0-9]{2,32})\/?$/)
     if (!match) {
       notFound.value = true
       loaded.value = true

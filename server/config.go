@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const Version = "1.0.0-alpha.1"
+const Version = "1.0.0-alpha.2"
 
 // Config is the whole site configuration; everything is driven by environment
 // variables so the container stays stateless apart from its data volume.
