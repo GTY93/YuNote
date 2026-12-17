@@ -125,5 +125,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.guard.outputs.version }}
         run: |
+          git config --local user.name "github-actions[bot]"
+          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "v${VERSION}" -m "YuNote v${VERSION}"
           git push origin "refs/tags/v${VERSION}"
