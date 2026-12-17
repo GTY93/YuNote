@@ -1,0 +1,129 @@
+name: Release
+
+# 仅手动触发；发布前必须确认：目标提交是当前 main 的最新提交、该提交的 CI 已通过、
+# 版本号与仓库 VERSION 一致、同名标签与镜像标签均不存在（禁止覆盖旧版本、不推 latest）。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '要发布的版本号（必须与 VERSION 文件一致，例如 1.0.0-alpha.1）'
+        required: true
+        type: string
+      confirm:
+        description: '输入 PUBLISH 以确认发布到 ghcr.io/gty93/yunote'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
+env:
+  IMAGE_NAME: ghcr.io/gty93/yunote
+
+jobs:
+  guard:
+    name: Preflight checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Validate version, commit, CI status and tag uniqueness
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          if [ "$INPUT_CONFIRM" != "PUBLISH" ]; then
+            echo "确认口令不是 PUBLISH，已取消发布" >&2
+            exit 1
+          fi
+          FILE_VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ "$INPUT_VERSION" != "$FILE_VERSION" ]; then
+            echo "输入版本 $INPUT_VERSION 与 VERSION=$FILE_VERSION 不一致" >&2
+            exit 1
+          fi
+          # 必须是当前 main 的最新提交
+          git fetch origin main --quiet
+          HEAD_SHA="$(git rev-parse HEAD)"
+          MAIN_SHA="$(git rev-parse origin/main)"
+          if [ "$HEAD_SHA" != "$MAIN_SHA" ]; then
+            echo "HEAD $HEAD_SHA 不是 origin/main 最新提交 $MAIN_SHA" >&2
+            exit 1
+          fi
+          # 该提交必须已有成功的 main 分支 push CI 运行（覆盖前端构建、Go Race 测试、
+          # Playwright E2E、Docker 持久化以及备份/恢复/回滚维护脚本测试）
+          PASSED="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$HEAD_SHA" \
+            --status success --json databaseId,event,headBranch \
+            --jq '[.[] | select(.event == "push" and .headBranch == "main")] | length')"
+          if [ "${PASSED:-0}" -lt 1 ]; then
+            echo "提交 $HEAD_SHA 尚未通过 main 分支的完整 CI，禁止发布" >&2
+            exit 1
+          fi
+          # 标签不可重复（禁止覆盖旧版本）
+          if git rev-parse -q --verify "refs/tags/v${FILE_VERSION}" >/dev/null; then
+            echo "标签 v${FILE_VERSION} 已存在，禁止覆盖" >&2
+            exit 1
+          fi
+          echo "version=${FILE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "preflight ok: ${FILE_VERSION} @ ${HEAD_SHA}"
+
+  publish:
+    name: Build & publish image
+    needs: guard
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure tag and image tag do not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null 2>&1; then
+            echo "远程标签 v${VERSION} 已存在" >&2
+            exit 1
+          fi
+          if docker manifest inspect "${IMAGE_NAME}:${VERSION}" >/dev/null 2>&1; then
+            echo "镜像标签 ${IMAGE_NAME}:${VERSION} 已存在，禁止覆盖" >&2
+            exit 1
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push versioned image (never latest)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          build-args: |
+            VERSION=${{ needs.guard.outputs.version }}
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ needs.guard.outputs.version }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.guard.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Create git tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          git tag -a "v${VERSION}" -m "YuNote v${VERSION}"
+          git push origin "refs/tags/v${VERSION}"
