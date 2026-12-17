@@ -1,0 +1,48 @@
+name: yunote
+
+services:
+  yunote:
+    image: ${YN_IMAGE:-ghcr.io/gty93/yunote:1.0.0-alpha.1}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: 1.0.0-alpha.1
+    container_name: yunote
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      # 仅绑定本机回环，由宝塔 Nginx 反向代理到 https://note.wiu.us
+      - "127.0.0.1:${YN_PORT:-8098}:8098"
+    environment:
+      YN_ADDR: 0.0.0.0:8098
+      YN_DATA_DIR: /app/data
+      YN_PUBLIC_ORIGIN: ${YN_PUBLIC_ORIGIN:-https://note.wiu.us}
+      YN_ALLOW_CREATE: ${YN_ALLOW_CREATE:-true}
+      YN_MAX_BODY_BYTES: ${YN_MAX_BODY_BYTES:-1048576}
+      YN_SESSION_TTL_HOURS: ${YN_SESSION_TTL_HOURS:-12}
+      YN_OWNER_TTL_DAYS: ${YN_OWNER_TTL_DAYS:-180}
+      YN_TICKET_TTL_MINUTES: ${YN_TICKET_TTL_MINUTES:-30}
+      YN_NOTE_TTL_DAYS: ${YN_NOTE_TTL_DAYS:-0}
+      YN_TRUSTED_PROXIES: ${YN_TRUSTED_PROXIES:-127.0.0.1/32,172.16.0.0/12}
+      YN_COOKIE_SECURE: ${YN_COOKIE_SECURE:-auto}
+      YN_RATE_CREATE_PER_MIN: ${YN_RATE_CREATE_PER_MIN:-30}
+      YN_RATE_WRITE_PER_MIN: ${YN_RATE_WRITE_PER_MIN:-600}
+      YN_RATE_UNLOCK_PER_15MIN: ${YN_RATE_UNLOCK_PER_15MIN:-12}
+      YN_RATE_UNLOCK_IP_PER_15MIN: ${YN_RATE_UNLOCK_IP_PER_15MIN:-60}
+      YN_RATE_RECOVER_PER_15MIN: ${YN_RATE_RECOVER_PER_15MIN:-8}
+    volumes:
+      # 数据库、会话密钥、备份都在这里，容器重建后保持不变。
+      # YN_HOST_DATA 只影响宿主机目录（CI 使用 ./.ci-data 隔离测试数据），容器内固定为 /app/data。
+      - ${YN_HOST_DATA:-./data}:/app/data
+    healthcheck:
+      test: ["CMD", "/app/yunote", "-healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3
