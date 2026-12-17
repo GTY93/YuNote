@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VERSION: 1.0.0-alpha.1
+  VERSION: 1.0.0-alpha.2
 
 jobs:
   web:

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '要发布的版本号（必须与 VERSION 文件一致，例如 1.0.0-alpha.1）'
+        description: '要发布的版本号（必须与 VERSION 文件一致，例如 1.0.0-alpha.2）'
         required: true
         type: string
       confirm:
