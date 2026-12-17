@@ -1,0 +1,214 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: 1.0.0-alpha.1
+
+jobs:
+  web:
+    name: Frontend typecheck & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        working-directory: web
+        run: npm run typecheck
+      - name: Build
+        working-directory: web
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 3
+
+  go:
+    name: Go vet, race tests & build
+    needs: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: server/go.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: server/web/dist
+      - name: go vet
+        working-directory: server
+        run: go vet ./...
+      - name: go test -race (API & auth tests)
+        working-directory: server
+        run: go test -race -count=1 ./...
+      - name: Build binary
+        working-directory: server
+        run: CGO_ENABLED=0 go build -trimpath -o ../bin/yunote .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yunote-linux-amd64
+          path: bin/yunote
+          retention-days: 3
+
+  e2e:
+    name: Browser E2E (Playwright)
+    needs: [web, go]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: yunote-linux-amd64
+          path: bin
+      - name: Prepare binary
+        run: chmod +x bin/yunote
+      - name: Start YuNote
+        run: |
+          mkdir -p .ci-data
+          YN_ADDR=127.0.0.1:8098 \
+          YN_DATA_DIR=.ci-data \
+          YN_COOKIE_SECURE=false \
+          YN_PUBLIC_ORIGIN=http://127.0.0.1:8098 \
+          YN_RATE_CREATE_PER_MIN=300 \
+          YN_RATE_UNLOCK_PER_15MIN=100 \
+          YN_RATE_UNLOCK_IP_PER_15MIN=400 \
+          YN_RATE_RECOVER_PER_15MIN=100 \
+          YN_RATE_WRITE_PER_MIN=9000 \
+          ./bin/yunote > yunote.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8098/api/health; then exit 0; fi
+            sleep 1
+          done
+          cat yunote.log
+          exit 1
+      - name: Install Playwright
+        working-directory: tests/e2e
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Run E2E specs
+        working-directory: tests/e2e
+        env:
+          YN_BASE_URL: http://127.0.0.1:8098
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: |
+            tests/e2e/screenshots
+            tests/e2e/test-results
+          retention-days: 7
+
+  docker:
+    name: Docker build, persistence & maintenance scripts
+    needs: go
+    runs-on: ubuntu-latest
+    env:
+      # 容器以 1000:1000 运行；CI 使用专用数据目录 .ci-data，避免与仓库目录所有者冲突
+      YN_HOST_DATA: ./.ci-data
+      YN_IMAGE: yunote:ci
+      YN_PORT: "8098"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose file
+        run: docker compose config -q
+      - name: Build image
+        run: docker build -t yunote:ci --build-arg VERSION=${{ env.VERSION }} .
+      - name: Prepare dedicated data directory for container user 1000:1000
+        run: |
+          set -euo pipefail
+          mkdir -p .ci-data backups
+          sudo chown -R 1000:1000 .ci-data backups
+          sudo chmod 700 .ci-data backups
+          stat -c '%u:%g %a %n' .ci-data backups
+      - name: Write CI environment file
+        run: |
+          cat > .env <<'EOF'
+          YN_IMAGE=yunote:ci
+          YN_PORT=8098
+          YN_HOST_DATA=./.ci-data
+          YN_PUBLIC_ORIGIN=http://127.0.0.1:8098
+          YN_COOKIE_SECURE=false
+          YN_RATE_CREATE_PER_MIN=300
+          YN_RATE_WRITE_PER_MIN=9000
+          YN_RATE_UNLOCK_PER_15MIN=100
+          YN_RATE_UNLOCK_IP_PER_15MIN=400
+          YN_RATE_RECOVER_PER_15MIN=100
+          EOF
+          chmod 600 .env
+      - name: Start via init.sh (strict ownership and permission checks)
+        run: sudo -E bash ./scripts/init.sh --local
+      - name: Verify non-root user, permissions and database creation
+        run: |
+          set -euo pipefail
+          test "$(docker exec yunote id -u)" = "1000"
+          test "$(docker exec yunote id -g)" = "1000"
+          test "$(docker exec yunote stat -c '%a' /app/data/session.key)" = "600"
+          test "$(docker exec yunote stat -c '%u:%g' /app/data)" = "1000:1000"
+          docker exec yunote /app/yunote -verify-backup /app/data/yunote.db | grep -q '"ok": true'
+          docker exec yunote sha256sum /app/data/session.key | awk '{print $1}' > "$RUNNER_TEMP/key.before"
+          cat "$RUNNER_TEMP/key.before"
+      - name: Create note and capture owner session
+        run: |
+          set -euo pipefail
+          SLUG="$(python3 tests/maintenance/note_client.py create http://127.0.0.1:8098 'ci 持久化测试便签' "$RUNNER_TEMP/owner.cookies")"
+          echo "$SLUG" > "$RUNNER_TEMP/slug"
+          echo "created slug=$SLUG"
+      - name: Recreate container and verify data, key and owner credentials
+        run: |
+          set -euo pipefail
+          docker rm -f yunote
+          sudo -E bash ./scripts/init.sh --local
+          docker exec yunote sha256sum /app/data/session.key | awk '{print $1}' > "$RUNNER_TEMP/key.after"
+          diff -u "$RUNNER_TEMP/key.before" "$RUNNER_TEMP/key.after"
+          python3 tests/maintenance/note_client.py check http://127.0.0.1:8098 "$(cat "$RUNNER_TEMP/slug")" "$RUNNER_TEMP/owner.cookies" 'ci 持久化测试便签'
+          docker exec yunote /app/yunote -verify-backup /app/data/yunote.db | grep -q '"ok": true'
+      - name: Backup, verify and restore drill via maintenance scripts
+        run: |
+          set -euo pipefail
+          OUT="$(sudo -E bash ./scripts/backup.sh)"
+          echo "$OUT"
+          ARCHIVE="$(printf '%s\n' "$OUT" | sed -n 's/^备份完成：//p' | head -n1)"
+          sudo -E bash ./scripts/verify-backup.sh "$ARCHIVE"
+          python3 tests/maintenance/note_client.py update http://127.0.0.1:8098 "$(cat "$RUNNER_TEMP/slug")" "$RUNNER_TEMP/owner.cookies" 'ci 恢复测试便签'
+          sudo -E bash ./scripts/restore.sh "$ARCHIVE"
+          python3 tests/maintenance/note_client.py check http://127.0.0.1:8098 "$(cat "$RUNNER_TEMP/slug")" "$RUNNER_TEMP/owner.cookies" 'ci 持久化测试便签'
+      - name: Stop CI stack before isolated maintenance suite
+        run: |
+          docker compose down || true
+          docker rm -f yunote || true
+      - name: Maintenance suite (failure injection, rollback, concurrency, interrupted restore)
+        env:
+          YN_IMAGE: yunote:ci
+        run: sudo env YN_IMAGE="$YN_IMAGE" bash tests/maintenance/run.sh
+      - name: Cleanup
+        if: always()
+        run: |
+          docker compose down || true
+          docker rm -f yunote || true
