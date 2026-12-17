@@ -1,0 +1,25 @@
+# runtime data, secrets and backups never belong in Git
+/data/
+/.ci-data/
+/backups/
+/.env
+/bin/
+*.db
+*.db-wal
+*.db-shm
+session.key
+
+# dependencies & build output
+web/node_modules/
+web/dist/
+server/web/dist/
+tests/e2e/node_modules/
+tests/e2e/test-results/
+tests/e2e/playwright-report/
+tests/e2e/.playwright/
+
+# local tooling
+.DS_Store
+*.log
+.idea/
+.vscode/
